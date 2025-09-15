@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini Games — Snake & XO</title>
+<style>
+  :root{--bg:#0b0b0f;--panel:#101217;--accent:#ffd54f;--text:#e6eef5;--muted:#9aa6b2;}
+  html,body{height:100%;margin:0;font-family:Tahoma,Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);-webkit-tap-highlight-color:transparent}
+  .center{display:flex;align-items:center;justify-content:center;flex-direction:column}
+  header{padding:18px;text-align:center}
+  h1{margin:6px;color:var(--accent)}
+  .menu{width:100%;max-width:760px;padding:20px;box-sizing:border-box}
+  .btn{display:block;width:100%;padding:14px;margin:8px 0;border-radius:8px;background:#1b1f26;color:var(--text);text-align:center;font-size:18px;border:1px solid #222;cursor:pointer}
+  .small{font-size:14px;color:var(--muted)}
+  .game-wrap{width:100%;max-width:760px;margin:10px auto;background:var(--panel);border-radius:10px;padding:12px;box-sizing:border-box}
+  canvas{background:#000;border-radius:8px;display:block;margin:0 auto}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  select,input[type=button]{padding:8px;border-radius:6px;border:0;background:#20232b;color:var(--text);cursor:pointer}
+  .info{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
+  footer{padding:10px;text-align:center;color:var(--muted);font-size:13px}
+  .joy{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .joy .row{flex-direction:row}
+  .arrow{width:64px;height:64px;border-radius:10px;background:#1a1a1a;display:flex;align-items:center;justify-content:center;color:var(--text);font-size:22px;opacity:0.9;user-select:none}
+  @media (max-width:600px){ .btn{font-size:16px;padding:12px} .arrow{width:56px;height:56px;font-size:20px} canvas{width:95vw!important;height:95vw!important} }
+  /* small layout tweaks for itch.io embed */
+  .wrap{padding:12px;}
+</style>
+</head>
+<body>
+<header class="center wrap">
+  <h1>مجموعة ألعاب خفيفة</h1>
+  <div class="menu center">
+    <button class="btn" id="play-snake">🐍 لعبة الثعبان</button>
+    <button class="btn" id="play-xo">❌⭕ لعبة إكس أوه</button>
+    <div class="info">افتح الملف محليًا أو ارفعه على itch.io / GitHub Pages / Netlify</div>
+  </div>
+</header>
+
+<!-- SNAKE -->
+<div id="snake-screen" class="game-wrap" style="display:none">
+  <div class="center">
+    <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+      <div>
+        <label class="small">المستوى: </label>
+        <select id="snake-level">
+          <option value="8">سهل</option>
+          <option value="12" selected>متوسط</option>
+          <option value="18">صعب</option>
+        </select>
+      </div>
+      <div>
+        <button id="snake-pause" class="btn" style="width:auto;padding:8px 12px">⏸ إيقاف/استئناف</button>
+        <button id="snake-restart" class="btn" style="width:auto;padding:8px 12px">🔄 إعادة</button>
+        <button id="snake-back" class="btn" style="width:auto;padding:8px 12px">⬅️ رجوع</button>
+      </div>
+    </div>
+
+    <canvas id="snake-c" width="600" height="400"></canvas>
+    <div class="controls">
+      <div id="snake-score" class="small">النقاط: 0</div>
+      <div id="snake-info" class="small">الأسهم للتحكم • P = إيقاف • R = إعادة</div>
+    </div>
+  </div>
+</div>
+
+<!-- XO -->
+<div id="xo-screen" class="game-wrap" style="display:none">
+  <div class="center">
+    <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+      <div>
+        <label class="small">الوضع: </label>
+        <select id="xo-mode">
+          <option value="ai">ضد الكمبيوتر</option>
+          <option value="pvp">شخصين</option>
+        </select>
+      </div>
+      <div>
+        <button id="xo-restart" class="btn" style="width:auto;padding:8px 12px">🔄 جديد</button>
+        <button id="xo-back" class="btn" style="width:auto;padding:8px 12px">⬅️ رجوع</button>
+      </div>
+    </div>
+
+    <canvas id="xo-c" width="600" height="600"></canvas>
+    <div id="xo-status" class="small">دور: X</div>
+  </div>
+</div>
+
+<!-- touch joystick for mobile (snake) -->
+<div id="joy" class="joy" style="display:none">
+  <div class="row">
+    <div class="arrow" id="up">▲</div>
+  </div>
+  <div class="row">
+    <div class="arrow" id="left">◀</div>
+    <div class="arrow" id="down">▼</div>
+    <div class="arrow" id="right">▶</div>
+  </div>
+</div>
+
+<footer class="wrap">
+  <div class="small">حفظ الملف باسم <strong>index.html</strong> ثم Zip (أو ارفع الملف مباشرة على itch.io). سأشرح طريقة ZIP والرفع بالتفصيل بعد الاختبار.</div>
+</footer>
+
+<script>
+/* ---------- Menu ---------- */
+const snakeScreen = document.getElementById('snake-screen');
+const xoScreen = document.getElementById('xo-screen');
+document.getElementById('play-snake').addEventListener('click', ()=>{ snakeScreen.style.display='block'; xoScreen.style.display='none'; startSnakeUI(); });
+document.getElementById('play-xo').addEventListener('click', ()=>{ xoScreen.style.display='block'; snakeScreen.style.display='none'; startXOUI(); });
+
+/* ================= SNAKE ================= */
+function startSnakeUI(){
+  if(window._snakeInited) return;
+  window._snakeInited = true;
+
+  const canvas = document.getElementById('snake-c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('snake-score');
+  const pauseBtn = document.getElementById('snake-pause');
+  const restartBtn = document.getElementById('snake-restart');
+  const backBtn = document.getElementById('snake-back');
+  const levelSel = document.getElementById('snake-level');
+  const joy = document.getElementById('joy');
+
+  let cols = 30;
+  let rows = 20;
+  const cellW = canvas.width/cols;
+  const cellH = canvas.height/rows;
+
+  let dir = {x:1,y:0};
+  let snake = [{x:Math.floor(cols/2),y:Math.floor(rows/2)}];
+  let food = randomCell();
+  let bonus = null;
+  let score = 0;
+  let paused = false;
+  let speed = parseInt(levelSel.value,10);
+  let tickMs = 1000/ speed;
+  let lastTick = 0;
+
+  levelSel.addEventListener('change', ()=> { speed = parseInt(levelSel.value,10); tickMs = 1000/speed; });
+  pauseBtn.addEventListener('click', ()=> { paused = !paused; pauseBtn.textContent = paused? '▶️ استئناف' : '⏸ إيقاف/استئناف'; });
+  restartBtn.addEventListener('click', resetGame);
+  backBtn.addEventListener('click', ()=>{ snakeScreen.style.display='none'; window._snakeRunning=false; document.getElementById('joy').style.display='none'; });
+
+  window.addEventListener('keydown', (e)=>{
+    if(e.key === 'ArrowUp') setDir(0,-1);
+    if(e.key === 'ArrowDown') setDir(0,1);
+    if(e.key === 'ArrowLeft') setDir(-1,0);
+    if(e.key === 'ArrowRight') setDir(1,0);
+    if(e.key === 'p' || e.key === 'P') { paused = !paused; pauseBtn.textContent = paused? '▶️ استئناف' : '⏸ إيقاف/استئناف'; }
+    if(e.key === 'r' || e.key === 'R') resetGame();
+  });
+
+  document.getElementById('up').addEventListener('touchstart', ()=> setDir(0,-1));
+  document.getElementById('down').addEventListener('touchstart', ()=> setDir(0,1));
+  document.getElementById('left').addEventListener('touchstart', ()=> setDir(-1,0));
+  document.getElementById('right').addEventListener('touchstart', ()=> setDir(1,0));
+  if(window.innerWidth < 700) { joy.style.display='block'; }
+
+  function setDir(x,y){
+    if(snake.length>1 && snake[0].x + x === snake[1].x && snake[0].y + y === snake[1].y) return;
+    dir = {x:x,y:y};
+  }
+
+  function randomCell(){ return { x: Math.floor(Math.random()*cols), y: Math.floor(Math.random()*rows) }; }
+
+  function resetGame(){
+    snake = [{x:Math.floor(cols/2),y:Math.floor(rows/2)}];
+    dir = {x:1,y:0};
+    food = randomCell();
+    bonus = null;
+    score = 0;
+    paused = false;
+    scoreEl.textContent = "النقاط: "+score;
+  }
+
+  function draw(){
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#d33838'; ctx.fillRect(food.x*cellW, food.y*cellH, cellW-1, cellH-1);
+    if(bonus){ ctx.fillStyle = '#ffd54f'; ctx.fillRect(bonus.x*cellW, bonus.y*cellH, cellW-1, cellH-1); }
+    for(let i=0;i<snake.length;i++){
+      ctx.fillStyle = (i===0) ? '#2ecc71' : '#1aa05a';
+      ctx.fillRect(snake[i].x*cellW, snake[i].y*cellH, cellW-1, cellH-1);
+    }
+  }
+
+  function update(){
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    if(head.x < 0 || head.x >= cols || head.y < 0 || head.y >= rows){ gameOver(); return; }
+    for(let s of snake){ if(s.x===head.x && s.y===head.y){ gameOver(); return; } }
+    snake.unshift(head);
+    if(head.x === food.x && head.y === food.y){
+      score += 1; food = randomCell();
+      if(!bonus && Math.random() < 0.25) { bonus = {x: Math.floor(Math.random()*cols), y: Math.floor(Math.random()*rows), ttl: 80}; }
+    } else { snake.pop(); }
+    if(bonus && head.x===bonus.x && head.y===bonus.y){
+      score += 5;
+      // grow extra: push a copy of tail
+      const tail = snake[snake.length-1];
+      snake.push({x: tail.x, y: tail.y});
+      bonus = null;
+    }
+    if(bonus){ bonus.ttl--; if(bonus.ttl<=0) bonus=null; }
+    scoreEl.textContent = "النقاط: "+score;
+  }
+
+  function gameOver(){
+    paused = true;
+    ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#ff6b6b'; ctx.font = "28px Tahoma"; ctx.textAlign = "center";
+    ctx.fillText("انتهت اللعبة!", canvas.width/2, canvas.height/2 - 10);
+    ctx.fillStyle = '#fff'; ctx.font = "16px Tahoma"; ctx.fillText("اضغط 🔄 لإعادة أو ⬅️ للرجوع", canvas.width/2, canvas.height/2 + 20);
+  }
+
+  window._snakeRunning = true;
+  resetGame();
+  tickMs = 1000 / parseInt(levelSel.value,10);
+
+  function loop(ts){
+    if(!window._snakeRunning) return;
+    if(!lastTick) lastTick = ts;
+    const elapsed = ts - lastTick;
+    if(!paused && elapsed >= tickMs){ update(); draw(); lastTick = ts; }
+    else draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ================== XO ================== */
+function startXOUI(){
+  if(window._xoInited) return;
+  window._xoInited = true;
+
+  const canvas = document.getElementById('xo-c');
+  const ctx = canvas.getContext('2d');
+  const modeSel = document.getElementById('xo-mode');
+  const restartBtn = document.getElementById('xo-restart');
+  const backBtn = document.getElementById('xo-back');
+  const status = document.getElementById('xo-status');
+
+  const size = canvas.width;
+  let board = [["","",""],["","",""],["","",""]];
+  let current = "X";
+  let winner = null;
+  let ai = true;
+
+  function reset(){
+    board = [["","",""],["","",""],["","",""]];
+    current = "X";
+    winner = null;
+    status.textContent = "دور: "+current;
+    draw();
+  }
+
+  modeSel.addEventListener('change', ()=> { ai = (modeSel.value === 'ai'); reset(); });
+  restartBtn.addEventListener('click', reset);
+  backBtn.addEventListener('click', ()=>{ xoScreen.style.display='none'; document.getElementById('snake-screen').style.display='none'; });
+
+  canvas.addEventListener('click', (e)=>{
+    if(winner) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const cell = Math.floor(size/3);
+    const i = Math.floor(my/cell);
+    const j = Math.floor(mx/cell);
+    if(board[i][j] === ""){
+      board[i][j] = current;
+      if(checkWin(board,current)){ winner = current; status.textContent = "اللاعب "+winner+" فاز!"; draw(); return; }
+      if(isFull(board)){ winner = "draw"; status.textContent = "تعادل!"; draw(); return; }
+      current = (current === "X") ? "O" : "X";
+      status.textContent = "دور: "+current;
+      draw();
+      if(ai && current==="O" && !winner){ setTimeout(()=>{ aiMove(); }, 300); }
+    }
+  });
+
+  function isFull(b){ for(let r of b) for(let c of r) if(c==="") return false; return true; }
+
+  function checkWin(b,p){
+    for(let i=0;i<3;i++){
+      if(b[i][0]===p && b[i][1]===p && b[i][2]===p) return true;
+      if(b[0][i]===p && b[1][i]===p && b[2][i]===p) return true;
+    }
+    if(b[0][0]===p && b[1][1]===p && b[2][2]===p) return true;
+    if(b[0][2]===p && b[1][1]===p && b[2][0]===p) return true;
+    return false;
+  }
+
+  function aiMove(){
+    const empties=[]; for(let i=0;i<3;i++) for(let j=0;j<3;j++) if(board[i][j]==="") empties.push([i,j]);
+    // try win
+    for(const [i,j] of empties){ board[i][j]="O"; if(checkWin(board,"O")){ winner="O"; status.textContent="الكمبيوتر فاز!"; draw(); return; } board[i][j]=""; }
+    // block
+    for(const [i,j] of empties){ board[i][j]="X"; if(checkWin(board,"X")){ board[i][j]="O"; current="X"; status.textContent="دور: "+current; draw(); return; } board[i][j]=""; }
+    // center
+    if(board[1][1]===""){ board[1][1]="O"; current="X"; status.textContent="دور: "+current; draw(); return; }
+    // corners
+    const corners=[[0,0],[0,2],[2,0],[2,2]]; for(const c of corners){ if(board[c[0]][c[1]]===""){ board[c[0]][c[1]]="O"; current="X"; status.textContent="دور: "+current; draw(); return; } }
+    if(empties.length){ const r=empties[Math.floor(Math.random()*empties.length)]; board[r[0]][r[1]]="O"; current="X"; status.textContent="دور: "+current; draw(); return; }
+  }
+
+  function draw(){
+    ctx.fillStyle="#000"; ctx.fillRect(0,0,size,size);
+    const cell=size/3;
+    ctx.strokeStyle="#fff"; ctx.lineWidth=4;
+    for(let i=1;i<3;i++){ ctx.beginPath(); ctx.moveTo(0,i*cell); ctx.lineTo(size,i*cell); ctx.stroke(); ctx.beginPath(); ctx.moveTo(i*cell,0); ctx.lineTo(i*cell,size); ctx.stroke(); }
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="72px Tahoma";
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++){ const m=board[i][j]; if(m){ ctx.fillStyle=(m==="X")? "#ff6b6b" : "#4db6ff"; ctx.fillText(m, j*cell + cell/2, i*cell + cell/2 + 6); } }
+  }
+
+  reset();
+}
+
+/* ------------ نشر على itch.io - تلميحات ------------ 
+1) احفظ الملف باسم index.html.
+2) اختبر محليًا بفتح index.html في المتصفح (دوبل كليك).
+3) لصنع ZIP على ويندوز: كلك يمين على الملف -> Send to -> Compressed (zipped) folder -> سميه mini_games_web.zip
+4) سجل دخول على itch.io -> Create new project -> Kind: HTML -> Upload files -> اختار ZIP -> فعل \"This file will be played in the browser\" -> Save and publish.
+*/
+</script>
+</body>
+</html>
